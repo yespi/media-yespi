@@ -808,6 +808,17 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .folder-chip:hover{border-color:var(--accent);color:var(--accent)}
 #breadcrumb a{color:var(--accent);text-decoration:none}
 #breadcrumb a:hover{text-decoration:underline}
+/* t100: objetivos tactiles >=44 px en movil (WCAG 2.5.8). Escritorio intacto. */
+@media (max-width:720px){
+  .tab{min-height:44px;padding:11px 18px}
+  #breadcrumb a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 8px;margin-left:-8px}
+}
+/* t105: objetivos tactiles >=44 px en escritorio (WCAG 2.5.8) sin mover el flujo:
+   el margen negativo compensa el alto extra, asi nav.tabs, .toolbar y .grid quedan en la misma y. */
+@media (min-width:721px){
+  .tab{min-height:44px;margin-block:-5.5px}
+  #breadcrumb a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 8px;margin:-12.5px 0 -12.5px -8px}
+}
 #photoModal{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.85)}
 #photoModal.open{display:flex}
 #photoModal img{max-width:min(1200px,100%);max-height:90vh;border-radius:8px}
