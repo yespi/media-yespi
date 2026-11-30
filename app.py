@@ -23,6 +23,12 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+try:  # Rankings de fotos (concurso / top 100); login obligatorio, ver rankings.py
+    import rankings as _rankings
+except Exception as _e:  # noqa: BLE001
+    _rankings = None
+    print(f"[media] rankings no disponible: {_e}", flush=True)
+
 ROOT = Path(os.environ.get("MEDIA_ROOT", "/mnt/new/gopro"))
 VIDEOS = ROOT / "videos"
 PHOTOS = ROOT / os.environ.get("PHOTOS_SUBDIR", "photos")
@@ -844,6 +850,7 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
   <nav class="tabs">
     <button type="button" class="tab active" id="tabVideos">Vídeos</button>
     <button type="button" class="tab" id="tabPhotos">Fotos</button>
+    <a class="tab" id="rankTab" href="/rankings" style="text-decoration:none;display:inline-flex;align-items:center;color:var(--text)">🏆 Rankings</a>
   </nav>
   <div class="toolbar">
     <div class="muted" id="breadcrumb">—</div>
@@ -923,6 +930,7 @@ function applyUiMode(){
   $('loginLink').style.display=showLogin?'inline-flex':'none';
   if(session.auth_local&&showLogin){$('loginLink').setAttribute('href','#');}
   $('logoutLink').style.display=(logged&&!session.auth_disabled)?'inline-flex':'none';
+  if($('rankTab')){$('rankTab').textContent='🏆 Rankings';$('rankTab').title='Rankings de fotos (público)';}
 }
 async function who(){
   const r=await fetch('/__whoami');const u=await r.json();
@@ -1265,6 +1273,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(code, html.encode(), "text/html; charset=utf-8", extra)
 
     def _json(self, code: int, obj: dict, extra: dict | None = None) -> None:
+        if self.path.split("?")[0] == "/__whoami":
+            extra = dict(extra or {})
+            extra.setdefault("Cache-Control", "no-store")
         self._send(code, json.dumps(obj).encode(), "application/json", extra)
 
     def _redirect(self, loc: str, extra: dict | None = None) -> None:
@@ -1450,6 +1461,11 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        # Rankings: lista cerrada de rutas de solo lectura abiertas sin login (ver rankings.is_public_get).
+        if _rankings and _rankings.is_public_get(path, qs):
+            _rankings.handle_get(self, path, qs)
+            return
+
         if not AUTH_DISABLED:
             u = self._user()
             if not u and not (AUTH_PUBLIC_READ and path in _PUBLIC_GET_PATHS):
@@ -1460,7 +1476,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
         if path in ("/", "/index.html"):
-            self._html(200, _index_page())
+            self._html(200, _index_page(), {"Cache-Control": "no-store"})
+            return
+
+        if _rankings and (path in ("/rankings", "/rankings/") or path.startswith("/api/rankings")):
+            # Fuera de _PUBLIC_GET_PATHS: aquí solo llega quien tiene sesión.
+            _rankings.handle_get(self, path, qs)
             return
 
         if path == "/api/logo":
@@ -1621,12 +1642,21 @@ class Handler(BaseHTTPRequestHandler):
             ident = session_ident(user)
             self._json(200, {"ok": True, "admin": bool(user.get("admin"))}, {"Set-Cookie": _session_cookie(ident)})
             return
+        if _rankings and path == "/api/rankings/vote":
+            _rankings.handle_vote(self)  # único POST abierto: votos anónimos con límite por IP
+            return
         u = self._user()
         if not u:
             self._json(401, {"ok": False, "error": "auth"})
             return
         if AUTH_PUBLIC_READ and not u.get("admin"):
             self._json(403, {"ok": False, "error": "admin"})
+            return
+        if _rankings and path.startswith("/api/rankings/"):
+            if not u.get("admin"):
+                self._json(403, {"ok": False, "error": "admin"})
+                return
+            _rankings.handle_post(self, path, u)
             return
         if path == "/api/delete":
             body = self._read_json()

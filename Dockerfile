@@ -6,6 +6,7 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY app.py .
+COPY rankings.py .
 
 # Una variable por línea: si pones "\" al final de la última ENV, la línea EXPOSE se interpreta mal.
 ENV HOST=0.0.0.0
